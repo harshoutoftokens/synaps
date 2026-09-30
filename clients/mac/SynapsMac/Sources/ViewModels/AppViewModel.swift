@@ -17,6 +17,8 @@ public final class AppViewModel: ObservableObject {
     @Published public var sortField: SortField = .name
     @Published public var sortAscending: Bool = true
     @Published public var selectedItemIds: Set<String> = []
+    @Published public var recentActivities: [SyncActivityItem] = []
+    @Published public var showActivityLog: Bool = false
     
     public var isPicturesSection: Bool {
         selectedSidebarItem?.id == "section_pictures" || selectedSidebarItem?.isPhone == true
@@ -386,6 +388,18 @@ public final class AppViewModel: ObservableObject {
             if !dedupPaths.isEmpty {
                 cacheStore.markSynced(paths: Array(dedupPaths), status: .committed)
                 
+                for p in dedupPaths {
+                    let fn = (p as NSString).lastPathComponent
+                    cacheStore.logActivity(
+                        eventType: .existingDiscovered,
+                        filePath: p,
+                        filename: fn,
+                        details: "Existing file detected on NAS (SHA-256 match)",
+                        sourceId: sourceId
+                    )
+                }
+                loadRecentActivities()
+                
                 // Update local fileItems state
                 for i in 0..<fileItems.count {
                     if dedupPaths.contains(fileItems[i].originalPath) {
@@ -487,6 +501,13 @@ public final class AppViewModel: ObservableObject {
         syncProgress = 0.0
         syncStatusMessage = "Starting sync of \(toSync.count) files..."
         
+        cacheStore.logActivity(
+            eventType: .syncStarted,
+            details: "Started sync of \(toSync.count) files",
+            sourceId: toSync.first?.sourceId
+        )
+        loadRecentActivities()
+        
         Task {
             let total = toSync.count
             var uploadedCount = 0
@@ -524,6 +545,13 @@ public final class AppViewModel: ObservableObject {
                         if res.status == "dedup_linked" {
                             dedupPaths.insert(res.original_path)
                             cacheStore.markSynced(paths: [res.original_path], status: .committed)
+                            cacheStore.logActivity(
+                                eventType: .existingDiscovered,
+                                filePath: res.original_path,
+                                filename: (res.original_path as NSString).lastPathComponent,
+                                details: "Existing file detected on NAS (dedup linked)",
+                                sourceId: itemsWithSha.first?.sourceId
+                            )
                             if let idx = fileItems.firstIndex(where: { $0.originalPath == res.original_path }) {
                                 fileItems[idx].syncStatus = .committed
                             }
@@ -560,15 +588,36 @@ public final class AppViewModel: ObservableObject {
                         self.syncSpeedMBs = speed
                         
                         cacheStore.markSynced(paths: [item.originalPath], status: .committed)
+                        cacheStore.logActivity(
+                            eventType: .fileSynced,
+                            filePath: item.originalPath,
+                            filename: item.filename,
+                            details: "Uploaded \(item.formattedSize) to NAS Vault",
+                            sourceId: item.sourceId
+                        )
                         if let idx = fileItems.firstIndex(where: { $0.id == item.id }) {
                             fileItems[idx].syncStatus = .committed
                         }
                     } else {
+                        cacheStore.logActivity(
+                            eventType: .syncFailed,
+                            filePath: item.originalPath,
+                            filename: item.filename,
+                            details: "Upload rejected by server",
+                            sourceId: item.sourceId
+                        )
                         if let idx = fileItems.firstIndex(where: { $0.id == item.id }) {
                             fileItems[idx].syncStatus = .failed
                         }
                     }
                 } catch {
+                    cacheStore.logActivity(
+                        eventType: .syncFailed,
+                        filePath: item.originalPath,
+                        filename: item.filename,
+                        details: "Upload error: \(error.localizedDescription)",
+                        sourceId: item.sourceId
+                    )
                     if let idx = fileItems.firstIndex(where: { $0.id == item.id }) {
                         fileItems[idx].syncStatus = .failed
                     }
@@ -583,9 +632,25 @@ public final class AppViewModel: ObservableObject {
             self.syncSpeedMBs = 0.0
             self.syncStatusMessage = "Committed \(uploadedCount) files in \(String(format: "%.1f", elapsed))s"
             
+            cacheStore.logActivity(
+                eventType: .syncCompleted,
+                details: "Committed \(uploadedCount) files in \(String(format: "%.1f", elapsed))s",
+                sourceId: toSync.first?.sourceId
+            )
+            loadRecentActivities()
+            
             // Native macOS notification
             notify(title: "Synaps NAS Sync", message: "Successfully synced \(uploadedCount) files to NAS Vault.")
         }
+    }
+    
+    public func loadRecentActivities() {
+        self.recentActivities = cacheStore.getRecentActivity(limit: 100)
+    }
+    
+    public func clearRecentActivities() {
+        cacheStore.clearActivityLog()
+        self.recentActivities = []
     }
     
     private func notify(title: String, message: String) {
