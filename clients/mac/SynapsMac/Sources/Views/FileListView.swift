@@ -143,14 +143,18 @@ public struct FileListView: View {
                     .contentShape(Rectangle())
                     .onTapGesture {
                         let flags = NSEvent.modifierFlags
-                        viewModel.handleItemClick(item, commandKey: flags.contains(.command), shiftKey: flags.contains(.shift))
-                    }
-                    .onTapGesture(count: 2) {
-                        if item.isDirectory {
-                            viewModel.navigateIntoFolder(path: item.originalPath, title: item.filename, sourceId: item.sourceId)
-                        } else {
-                            NSWorkspace.shared.open(URL(fileURLWithPath: item.originalPath))
-                        }
+                        viewModel.handleItemClick(
+                            item,
+                            commandKey: flags.contains(.command),
+                            shiftKey: flags.contains(.shift),
+                            onDoubleClick: {
+                                if item.isDirectory {
+                                    viewModel.navigateIntoFolder(path: item.originalPath, title: item.filename, sourceId: item.sourceId)
+                                } else {
+                                    NSWorkspace.shared.open(URL(fileURLWithPath: item.originalPath))
+                                }
+                            }
+                        )
                     }
                     .contextMenu {
                         if !item.isDirectory {

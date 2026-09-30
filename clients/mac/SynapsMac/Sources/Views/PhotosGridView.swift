@@ -269,17 +269,21 @@ public struct PhotosGridView: View {
                                 isSelected: viewModel.selectedItemIds.contains(item.id),
                                 onToggleSelect: {
                                     let flags = NSEvent.modifierFlags
-                                    viewModel.handleItemClick(item, commandKey: flags.contains(.command), shiftKey: flags.contains(.shift))
-                                },
-                                onDoubleClick: {
-                                    if item.isDirectory {
-                                        viewModel.navigateIntoFolder(path: item.originalPath, title: item.filename, sourceId: item.sourceId)
-                                    } else {
-                                        let url = URL(fileURLWithPath: item.originalPath)
-                                        if FileManager.default.fileExists(atPath: item.originalPath) {
-                                            NSWorkspace.shared.open(url)
+                                    viewModel.handleItemClick(
+                                        item,
+                                        commandKey: flags.contains(.command),
+                                        shiftKey: flags.contains(.shift),
+                                        onDoubleClick: {
+                                            if item.isDirectory {
+                                                viewModel.navigateIntoFolder(path: item.originalPath, title: item.filename, sourceId: item.sourceId)
+                                            } else {
+                                                let url = URL(fileURLWithPath: item.originalPath)
+                                                if FileManager.default.fileExists(atPath: item.originalPath) {
+                                                    NSWorkspace.shared.open(url)
+                                                }
+                                            }
                                         }
-                                    }
+                                    )
                                 },
                                 onSync: {
                                     if !viewModel.selectedItemIds.isEmpty && (viewModel.selectedItemIds.contains(item.id) || viewModel.selectedItemIds.count > 1) {
@@ -446,9 +450,6 @@ public struct PhotoThumbnailCell: View {
         .contentShape(Rectangle())
         .onTapGesture {
             onToggleSelect?()
-        }
-        .onTapGesture(count: 2) {
-            onDoubleClick?()
         }
         .onHover { isHovered = $0 }
         .onAppear {

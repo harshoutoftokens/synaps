@@ -275,7 +275,21 @@ public final class AppViewModel: ObservableObject {
         }
     }
     
-    public func handleItemClick(_ item: SynapsFileItem, commandKey: Bool = false, shiftKey: Bool = false) {
+    private var lastClickTime: TimeInterval = 0
+    private var lastClickedItemId: String? = nil
+    
+    public func handleItemClick(
+        _ item: SynapsFileItem,
+        commandKey: Bool = false,
+        shiftKey: Bool = false,
+        onDoubleClick: (() -> Void)? = nil
+    ) {
+        let now = ProcessInfo.processInfo.systemUptime
+        let isDoubleClick = (lastClickedItemId == item.id && (now - lastClickTime) < NSEvent.doubleClickInterval) || (NSApp.currentEvent?.clickCount ?? 1) >= 2
+        
+        lastClickTime = now
+        lastClickedItemId = item.id
+        
         if commandKey {
             if selectedItemIds.contains(item.id) {
                 selectedItemIds.remove(item.id)
@@ -293,6 +307,10 @@ public final class AppViewModel: ObservableObject {
         } else {
             selectedItemIds = [item.id]
             lastSelectedId = item.id
+        }
+        
+        if isDoubleClick {
+            onDoubleClick?()
         }
     }
     
